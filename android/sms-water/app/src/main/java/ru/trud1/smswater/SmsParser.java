@@ -304,9 +304,38 @@ public final class SmsParser {
         return false;
     }
 
-    /** Похоже ли SMS на передачу показаний (для необязательного фильтра по словам). */
+    /** Слова, по которым SMS похожа на передачу показаний воды. */
+    private static final Pattern WATER_KEYWORDS = Pattern.compile(
+            "(?<![а-я])(?:вод[ауыео]|водомер[а-я]*|показани[а-я]*|показ\\.?|счетчик[а-я]*|хвс|гвс|куб[а-я]*|м3|м³|потреблени[а-я]*|расход[а-я]*)");
+    /** Явные слова про воду/счётчик: такое SMS берём, даже если рядом есть «код» или «оплата». */
+    private static final Pattern STRONG_WATER = Pattern.compile(
+            "(?<![а-я])(?:водомер[а-я]*|показани[а-я]*|хвс|гвс|воды|вода|воду|счетчик[а-я]*)");
+    /** Личные, банковские, доставочные SMS и коды — не про воду. */
+    private static final Pattern NON_WATER_NOISE = Pattern.compile(
+            "код\\s*(?:подтверждения|доступа|авторизации|для\\s+входа|из\\s+смс)?\\s*[:\\-]?\\s*\\d|код\\s*(?:подтверждения|доступа|авторизации|для\\s+входа)|пароль|списан[а-я]*|зачислен[а-я]*|баланс|перевод|карт[аыуе]\\s*\\*?\\d|оплат[аыуе]|покупк[аи]|\\bчек\\b|\\bзаказ\\b|доставк[аи]|посылк[аи]|домофон|госуслуг|сбер|тинькофф|т-банк|\\bвтб\\b|альфа-?банк|ozon|озон|wildberries|вайлдберриз|яндекс|такси");
+    private static final Pattern TRUD_STREET = Pattern.compile(
+            "(?<![а-я])(?:ул\\.?\\s*|улица\\s+)?(?:горн|лесн|миндальн|морск|овражн|дорожн)[а-я]*\\.?\\s*,?\\s*(?:д\\.?\\s*|дом\\s*)?(?:№\\s*)?\\d{1,3}");
+
+    /**
+     * Строгий фильтр «только про воду»: личные SMS, банки, коды и доставки в базу не попадают.
+     * Свой список слов из настроек может только сузить отбор, но не отключить фильтр.
+     */
     public static boolean looksLikeReading(String raw, String keywordFilter) {
         String t = normalize(raw);
+        if (t.trim().isEmpty()) return false;
+        boolean strong = STRONG_WATER.matcher(t).find();
+        boolean noise = NON_WATER_NOISE.matcher(t).find();
+        if (noise && !strong) return false;
+
+        Result r = parse(raw);
+        boolean hasValue = !r.value.isEmpty() || !r.cold.isEmpty() || !r.hot.isEmpty();
+        boolean noConsumption = NO_CONSUMPTION.matcher(t).find();
+        boolean digit = Pattern.compile("\\d").matcher(t).find();
+
+        boolean a = WATER_KEYWORDS.matcher(t).find() && (hasValue || digit || noConsumption);
+        boolean b = TRUD_STREET.matcher(t).find() && !r.street.isEmpty() && (hasValue || noConsumption);
+        if (!(a || b)) return false;
+
         if (keywordFilter != null && !keywordFilter.trim().isEmpty()) {
             for (String k : keywordFilter.split("[,;\\n]")) {
                 String kk = normalize(k).trim();
@@ -314,9 +343,7 @@ public final class SmsParser {
             }
             return false;
         }
-        Result r = parse(raw);
-        if (!r.value.isEmpty() && (!r.plot.isEmpty() || KEYWORDS.matcher(t).find())) return true;
-        return KEYWORDS.matcher(t).find() && Pattern.compile("\\d").matcher(t).find();
+        return true;
     }
 
     /** Нормализация телефона для сравнения: последние 10 цифр. */

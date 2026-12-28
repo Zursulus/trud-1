@@ -39,7 +39,7 @@ public class SmsReceiver extends BroadcastReceiver {
         String lastBody = "";
         for (Map.Entry<String, StringBuilder> e : bodies.entrySet()) {
             String body = e.getValue().toString();
-            if ((only || !kw.trim().isEmpty()) && !SmsParser.looksLikeReading(body, kw)) continue;
+            if (!SmsParser.looksLikeReading(body, kw)) continue; // строгий фильтр «только вода», отключить нельзя
             SmsParser.Result p = SmsParser.parse(body);
             if (db.insertIfNew(e.getKey(), times.get(e.getKey()), body, p) > 0) { added++; lastBody = body; }
         }

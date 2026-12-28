@@ -25,7 +25,7 @@ public final class InboxScanner {
                 long date = cur.getLong(1);
                 String body = cur.getString(2);
                 if (body == null) body = "";
-                if ((only || !kw.trim().isEmpty()) && !SmsParser.looksLikeReading(body, kw)) { s.skipped++; continue; }
+                if (!SmsParser.looksLikeReading(body, kw)) { s.skipped++; continue; } // строгий фильтр «только вода», отключить нельзя
                 long id = db.insertIfNew(addr, date, body, SmsParser.parse(body));
                 if (id > 0) s.added++;
             }

@@ -165,4 +165,40 @@ public class SmsParserTest {
         SmsParser.Result r = p("Морская 10 старые 100 новые 120");
         assertEquals("120", r.value);
     }
+
+    // ---- v1.3: строгий фильтр «только про воду» ----
+    @Test public void filter_rejectsPersonalSms() {
+        String[] bad = {
+            "Заказ № 45, сумма 1200",
+            "Дом 5, жду тебя в 18",
+            "Квартира 12, код домофона 345",
+            "15 - 20 минут и я буду",
+            "Сбербанк: перевод 5000 р. Баланс 12400",
+            "Код подтверждения 482910. Никому не сообщайте.",
+            "Озон: заказ № 123 доставлен в пункт выдачи ул. Центральная 15",
+            "Привет, как дела? Купи хлеба 2 батона",
+            "ул. Пушкина 10, доставка в 14",
+            "Квартира 12, код 345",
+            "Дом 5, жду в 18",
+        };
+        for (String s : bad) assertFalse(s, SmsParser.looksLikeReading(s, ""));
+    }
+    @Test public void filter_acceptsRealResidentSms() {
+        String[] good = {
+            "Добрый вечер, Лесная, 23, потребления воды не было",
+            "Гончарова ул.Морская, 16.Показание воды за ноябрь 120",
+            "Показания водомера на 3.12.2026 г. ул. Дорожная, 5 123",
+            "Здравствуйте показания воды 86",
+            "Морская 37 показание водомерка 00061",
+            "Лесная 59.вода за ноябрь.пред.241 тек.249",
+            "Шубин в. А Лесная 4а вода за ноябрь оо730 старые д 700",
+            "Морская 37 61",
+        };
+        for (String s : good) assertTrue(s, SmsParser.looksLikeReading(s, ""));
+    }
+    @Test public void filter_customKeywordsOnlyNarrow() {
+        assertFalse(SmsParser.looksLikeReading("Заказ № 45, сумма 1200", "заказ"));
+        assertTrue(SmsParser.looksLikeReading("Лесная 7 показания 123", "показания"));
+        assertFalse(SmsParser.looksLikeReading("Лесная 7 показания 123", "оплата"));
+    }
 }

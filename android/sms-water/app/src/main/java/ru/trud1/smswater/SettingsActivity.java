@@ -38,7 +38,8 @@ public class SettingsActivity extends Activity {
         keywords = edit(root, Prefs.keywords(this));
         keywords.setHint("например: вода, показания, счётчик");
 
-        onlyReadings = sw(root, "Брать только SMS, похожие на показания", Prefs.onlyReadings(this));
+        onlyReadings = sw(root, "Фильтр «только про воду» всегда включён: личные SMS, банки, коды и доставки не загружаются", true);
+        onlyReadings.setEnabled(false);
         autoSend = sw(root, "Автоматически отправлять новые SMS на сервер", Prefs.autoSend(this));
         background = sw(root, "Фоновый приём SMS", Prefs.background(this));
 
