@@ -1,0 +1,29 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'ru.trud1.smswater'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'ru.trud1.smswater'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+    signingConfigs {
+        release {
+            storeFile file(System.getenv('TRUD1_KS') ?: '/workspace/trud1-sms-apk/trud1-release.jks')
+            storePassword System.getenv('TRUD1_KS_PASS') ?: ''
+            keyAlias 'trud1'
+            keyPassword System.getenv('TRUD1_KS_PASS') ?: ''
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    testOptions { unitTests.returnDefaultValues = true }
+}
+dependencies { testImplementation 'junit:junit:4.13.2' }

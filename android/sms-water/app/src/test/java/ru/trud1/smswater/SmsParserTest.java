@@ -1,0 +1,124 @@
+package ru.trud1.smswater;
+
+import static org.junit.Assert.*;
+import org.junit.Test;
+
+public class SmsParserTest {
+    private SmsParser.Result p(String s) { return SmsParser.parse(s); }
+
+    @Test public void t01_streetAndReading() {
+        SmsParser.Result r = p("Лесная 7 показания 123");
+        assertEquals("Лесная 7", r.plot); assertEquals("123", r.value); assertEquals(SmsParser.STATUS_OK, r.status);
+    }
+    @Test public void t02_uchastokDecimalComma() {
+        SmsParser.Result r = p("уч 15 вода 456,7");
+        assertEquals("15", r.plot); assertEquals("456.7", r.value);
+        assertEquals(SmsParser.STATUS_CHECK, r.status); // без улицы
+    }
+    @Test public void t03_streetAbbrevDecimalDot() {
+        SmsParser.Result r = p("ул. Лесная, 24А счетчик 100.5");
+        assertEquals("Лесная 24А", r.plot); assertEquals("100.5", r.value); assertTrue(r.recognized());
+    }
+    @Test public void t04_dateIgnored() {
+        SmsParser.Result r = p("28.12.2026 Морская 11 345");
+        assertEquals("Морская 11", r.plot); assertEquals("345", r.value); assertTrue(r.recognized());
+    }
+    @Test public void t05_coldHot() {
+        SmsParser.Result r = p("Морская 6 ХВС 120 ГВС 80");
+        assertEquals("Морская 6", r.plot); assertEquals("120", r.cold); assertEquals("80", r.hot); assertEquals("120", r.value); assertTrue(r.recognized());
+    }
+    @Test public void t06_coldHotWords() {
+        SmsParser.Result r = p("миндальная 17в холодная 12,3 горячая 4,5");
+        assertEquals("Миндальная 17В", r.plot); assertEquals("12.3", r.cold); assertEquals("4.5", r.hot); assertTrue(r.recognized());
+    }
+    @Test public void t07_numberSign() {
+        SmsParser.Result r = p("№23 890");
+        assertEquals("23", r.plot); assertEquals("890", r.value); assertFalse(r.recognized());
+    }
+    @Test public void t08_phoneInTextIgnored() {
+        SmsParser.Result r = p("Овражная 4 показания 1567, мой тел +7 978 123-45-67");
+        assertEquals("Овражная 4", r.plot); assertEquals("1567", r.value); assertTrue(r.recognized());
+    }
+    @Test public void t09_phonePlainIgnored() {
+        SmsParser.Result r = p("Горная 2 вода 88 89781234567");
+        assertEquals("Горная 2", r.plot); assertEquals("88", r.value); assertTrue(r.recognized());
+    }
+    @Test public void t10_noPlot() {
+        SmsParser.Result r = p("передаю показания воды 200");
+        assertEquals("", r.plot); assertEquals("200", r.value); assertFalse(r.recognized());
+    }
+    @Test public void t11_leadingPlotNumber() {
+        SmsParser.Result r = p("15 - 1234");
+        assertEquals("15", r.plot); assertEquals("1234", r.value); assertFalse(r.recognized());
+    }
+    @Test public void t12_dom() {
+        SmsParser.Result r = p("Лесная дом 10 счетчик 55");
+        assertEquals("Лесная 10", r.plot); assertEquals("55", r.value); assertTrue(r.recognized());
+    }
+    @Test public void t13_cubes() {
+        SmsParser.Result r = p("Морская 30А - 15 кубов");
+        assertEquals("Морская 30А", r.plot); assertEquals("15", r.value); assertTrue(r.recognized());
+    }
+    @Test public void t14_yoAndCase() {
+        SmsParser.Result r = p("ЛЕСНАЯ 43А, СЧЁТЧИК 00789");
+        assertEquals("Лесная 43А", r.plot); assertEquals("00789", r.value); assertTrue(r.recognized());
+    }
+    @Test public void t15_greetingAndName() {
+        SmsParser.Result r = p("Здравствуйте! Лесная 24, показания счётчика воды 3456. Иванова");
+        assertEquals("Лесная 24", r.plot); assertEquals("3456", r.value); assertTrue(r.recognized());
+    }
+    @Test public void t16_dateShortWithYearWords() {
+        SmsParser.Result r = p("Показания на 28 декабря: Миндальная 20 = 512,4");
+        assertEquals("Миндальная 20", r.plot); assertEquals("512.4", r.value); assertTrue(r.recognized());
+    }
+    @Test public void t17_timeIgnored() {
+        SmsParser.Result r = p("Морская 15 в 18:30 показания 77");
+        assertEquals("Морская 15", r.plot); assertEquals("77", r.value); assertTrue(r.recognized());
+    }
+    @Test public void t18_onlyNumber() {
+        SmsParser.Result r = p("1234");
+        assertEquals("1234", r.value); assertEquals("", r.plot); assertFalse(r.recognized());
+    }
+    @Test public void t19_streetNoSpace() {
+        SmsParser.Result r = p("лесная7 321");
+        assertEquals("Лесная 7", r.plot); assertEquals("321", r.value); assertTrue(r.recognized());
+    }
+    @Test public void t20_ambiguousNumbers() {
+        SmsParser.Result r = p("Лесная 9 было 100 стало 120");
+        assertEquals("Лесная 9", r.plot); assertFalse(r.recognized());
+    }
+    @Test public void t21_noReading() {
+        SmsParser.Result r = p("Лесная 9 добрый день");
+        assertEquals("Лесная 9", r.plot); assertEquals("", r.value); assertFalse(r.recognized());
+    }
+    @Test public void t22_kv() {
+        SmsParser.Result r = p("кв 5 показание 10");
+        assertEquals("5", r.plot); assertEquals("10", r.value);
+    }
+    @Test public void t23_isoDate() {
+        SmsParser.Result r = p("2026-12-28 Овражная 2 64");
+        assertEquals("Овражная 2", r.plot); assertEquals("64", r.value); assertTrue(r.recognized());
+    }
+    @Test public void t24_streetGenitive() {
+        SmsParser.Result r = p("с лесной 33 показания 901");
+        assertEquals("Лесная 33", r.plot); assertEquals("901", r.value); assertTrue(r.recognized());
+    }
+    @Test public void t25_empty() {
+        SmsParser.Result r = p("");
+        assertFalse(r.recognized());
+    }
+    @Test public void t26_looksLike() {
+        assertTrue(SmsParser.looksLikeReading("Лесная 7 показания 123", ""));
+        assertFalse(SmsParser.looksLikeReading("Привет, как дела?", ""));
+        assertFalse(SmsParser.looksLikeReading("Код подтверждения 4567", "вода,показания"));
+        assertTrue(SmsParser.looksLikeReading("вода 55", "вода,показания"));
+    }
+    @Test public void t27_decimalNotEatenAsDate() {
+        SmsParser.Result r = p("Лесная 7 12.5");
+        assertEquals("Лесная 7", r.plot); assertEquals("12.5", r.value); assertTrue(r.recognized());
+    }
+    @Test public void t28_phoneKey() {
+        assertEquals("9781234567", SmsParser.phoneKey("+7 (978) 123-45-67"));
+        assertEquals("9781234567", SmsParser.phoneKey("89781234567"));
+    }
+}
