@@ -21,7 +21,7 @@ public final class SmsParser {
     public static final String STATUS_CHECK = "check";  // Проверить
 
     /** Улицы СНТ из реестра trud-1.ru (water_account.plot). */
-    public static final String[] STREETS = {"Горная", "Лесная", "Миндальная", "Морская", "Овражная"};
+    public static final String[] STREETS = {"Горная", "Лесная", "Миндальная", "Морская", "Овражная", "Дорожная"};
 
     public static final class Result {
         public String plot = "";        // как написал человек, нормализовано: «Лесная 24А» или «24А»
@@ -55,8 +55,17 @@ public final class SmsParser {
     private static final Pattern LONG_DIGITS = Pattern.compile("(?<!\\d)\\d{10,}(?!\\d)");
 
     private static final Pattern STREET = Pattern.compile(
-            "(?:ул\\.?\\s*|улица\\s+)?(горн|лесн|миндальн|морск|овражн)[а-я]*\\.?\\s*,?\\s*(?:д\\.?\\s*|дом\\s*|уч\\.?\\s*)?(?:№\\s*)?(" + NUM + ")");
+            "(?:ул\\.?\\s*|улица\\s+)?(горн|лесн|миндальн|морск|овражн|дорожн)[а-я]*\\.?\\s*,?\\s*(?:д\\.?\\s*|дом\\s*|уч\\.?\\s*)?(?:№\\s*)?(" + NUM + ")");
 
+    // Любая другая улица, если перед ней стоит «ул.» / «улица».
+    private static final Pattern GENERIC_STREET = Pattern.compile(
+            "(?:ул\\.?\\s*|улица\\s+)([а-я][а-я\\-]{2,})\\.?\\s*,?\\s*(?:д\\.?\\s*|дом\\s*|уч\\.?\\s*)?(?:№\\s*)?(" + NUM + ")");
+    // Буква «о»/«o» вместо нуля перед цифрами: «оо730» -> «00730».
+    private static final Pattern LETTER_O_ZERO = Pattern.compile("(?<![а-яa-z\\d])[оo]+(?=\\d)");
+    private static final Pattern NO_CONSUMPTION = Pattern.compile(
+            "потреблени[а-я]*\\s+(?:воды\\s+)?не\\s+было|расход[а-я]*\\s+не\\s+было|без\\s+(?:потребления|расхода)|расход[а-я]*\\s*[:\\-=]?\\s*0(?![\\d.,])|не\\s+пользовались|не\\s+пользовался|не\\s+пользовалась|воды\\s+не\\s+было|не\\s+было\\s+(?:потребления|расхода)");
+    private static final Pattern PREV_LABEL = Pattern.compile("(?<![а-я])(?:пред|предыдущ[а-я]*|стар[а-я]*|было|прошл[а-я]*|ранее)\\.?");
+    private static final Pattern CUR_LABEL = Pattern.compile("(?<![а-я])(?:тек|текущ[а-я]*|нов[а-я]*|стало|сейчас)\\.?");
     private static final Pattern PLOT_MARK = Pattern.compile(
             "(?<![а-я])(?:участок|участке|участка|уч|у-к|№|номер|дом|д|кв|квартира)\\s*\\.?\\s*(?:№\\s*)?(" + NUM + ")");
 
@@ -65,7 +74,8 @@ public final class SmsParser {
     private static final Pattern HOT = Pattern.compile(
             "(?<![а-я])(?:гвс|г\\.?в\\.?с?\\.?|горяч[а-я]*|гор\\.?)\\s*(?:вода)?\\s*[:\\-=]?\\s*(\\d+(?:[.,]\\d+)?)");
 
-    private static final Pattern NUMBER = Pattern.compile("(?<![\\d.,а-яa-z])(\\d+(?:[.,]\\d+)?)(?![\\d]|[.,]\\d)");
+    // Число может идти сразу после точки («пред.241», «тек.249»), но не после цифры.
+    private static final Pattern NUMBER = Pattern.compile("(?<![\\d,а-яa-z])(?<![\\d]\\.)(\\d+(?:[.,]\\d+)?)(?![\\d]|[.,]\\d)");
 
     private static final Pattern KEYWORDS = Pattern.compile(
             "(?<![а-я])(?:показани[а-я]*|показ\\.?|счетчик[а-я]*|счётчик[а-я]*|вода|воды|воду|водомер|куб[а-я]*|м3|м³|передаю|показания)");
@@ -91,7 +101,12 @@ public final class SmsParser {
     }
 
     private static String cleanNum(String n) {
-        return n.replaceAll("\\s+", "").toUpperCase(Locale.ROOT).replace(',', '.');
+        String v = n.replaceAll("\\s+", "").toUpperCase(Locale.ROOT).replace(',', '.');
+        // «00061» -> «61», «00730» -> «730», «0» остаётся «0».
+        if (v.matches("0\\d+(?:\\.\\d+)?")) {
+            v = v.replaceFirst("^0+(?=\\d)", "");
+        }
+        return v;
     }
 
     private static String cap(String s) {
@@ -105,6 +120,7 @@ public final class SmsParser {
             case "миндальн": return "Миндальная";
             case "морск": return "Морская";
             case "овражн": return "Овражная";
+            case "дорожн": return "Дорожная";
         }
         return cap(stem);
     }
@@ -120,6 +136,19 @@ public final class SmsParser {
         t = blankAll(t, PHONE);
         t = blankAll(t, LONG_DIGITS);
         t = blankAll(t, MONTH_WORD);
+        // «оо730» — буквы «о» вместо нулей.
+        {
+            Matcher mo = LETTER_O_ZERO.matcher(t);
+            StringBuffer sb = new StringBuffer();
+            while (mo.find()) {
+                StringBuilder z = new StringBuilder();
+                for (int i = 0; i < mo.group().length(); i++) z.append('0');
+                mo.appendReplacement(sb, z.toString());
+            }
+            mo.appendTail(sb);
+            t = sb.toString();
+        }
+        boolean noConsumption = NO_CONSUMPTION.matcher(t).find();
 
         // 2. Улица + дом.
         Matcher ms = STREET.matcher(t);
@@ -131,6 +160,16 @@ public final class SmsParser {
             t = blank(t, ms.start(), ms.end());
             plotFound = true;
             if (ms.find()) r.reasons.add("В SMS несколько адресов");
+        }
+        if (!plotFound) {
+            Matcher mg = GENERIC_STREET.matcher(t);
+            if (mg.find()) {
+                r.street = cap(mg.group(1));
+                r.plotNumber = cleanNum(mg.group(2));
+                r.plot = r.street + " " + r.plotNumber;
+                t = blank(t, mg.start(), mg.end());
+                plotFound = true;
+            }
         }
         // 3. Участок/дом/№ с маркером.
         if (!plotFound) {
@@ -180,6 +219,8 @@ public final class SmsParser {
             if (!nums.isEmpty()) r.reasons.add("Кроме ХВС/ГВС есть лишние числа");
         } else if (nums.size() == 1) {
             r.value = cleanNum(nums.get(0));
+        } else if (nums.size() > 1 && pickByLabel(t, spans, nums, r)) {
+            // Текущее показание выбрано по подписи «тек.» / «пред.» / «старые».
         } else if (nums.size() > 1) {
             // Если одно из чисел с единицей «куб», берём его.
             int pick = -1;
@@ -195,6 +236,11 @@ public final class SmsParser {
                 r.value = cleanNum(nums.get(nums.size() - 1));
                 r.reasons.add("Несколько чисел, выбрано последнее: " + String.join(", ", nums));
             }
+        }
+
+        if (r.value.isEmpty() && r.cold.isEmpty() && r.hot.isEmpty() && noConsumption) {
+            r.value = "0";
+            r.reasons.add("Без расхода: потребления не было, записан 0");
         }
 
         // 6. Оценка уверенности.
@@ -220,6 +266,42 @@ public final class SmsParser {
         }
         r.status = ok ? STATUS_OK : STATUS_CHECK;
         return r;
+    }
+
+    /** Подпись прямо перед числом: -1 предыдущее, +1 текущее, 0 нет подписи. */
+    private static int labelBefore(String t, int start) {
+        int a = Math.max(0, start - 14);
+        String before = t.substring(a, start);
+        int prev = -1, cur = -1;
+        Matcher m = PREV_LABEL.matcher(before);
+        while (m.find()) prev = m.end();
+        m = CUR_LABEL.matcher(before);
+        while (m.find()) cur = m.end();
+        if (prev < 0 && cur < 0) return 0;
+        int last = Math.max(prev, cur);
+        if (!before.substring(last).matches("[\\s.:\\-=№]*(?:[а-я]{1,12}[\\s.:\\-=№]*)?")) return 0;
+        return cur > prev ? 1 : -1;
+    }
+
+    private static boolean pickByLabel(String t, List<int[]> spans, List<String> nums, Result r) {
+        int cur = -1, unlabeled = -1, prevCount = 0, unlabeledCount = 0;
+        for (int i = 0; i < nums.size(); i++) {
+            int lab = labelBefore(t, spans.get(i)[0]);
+            if (lab > 0 && cur < 0) cur = i;
+            else if (lab < 0) prevCount++;
+            else { unlabeledCount++; unlabeled = i; }
+        }
+        if (cur >= 0) {
+            r.value = cleanNum(nums.get(cur));
+            r.reasons.add("Взято текущее показание " + r.value);
+            return true;
+        }
+        if (prevCount > 0 && unlabeledCount == 1) {
+            r.value = cleanNum(nums.get(unlabeled));
+            r.reasons.add("Старое показание пропущено, взято " + r.value);
+            return true;
+        }
+        return false;
     }
 
     /** Похоже ли SMS на передачу показаний (для необязательного фильтра по словам). */

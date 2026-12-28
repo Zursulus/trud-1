@@ -61,7 +61,7 @@ public class SmsParserTest {
     }
     @Test public void t14_yoAndCase() {
         SmsParser.Result r = p("ЛЕСНАЯ 43А, СЧЁТЧИК 00789");
-        assertEquals("Лесная 43А", r.plot); assertEquals("00789", r.value); assertTrue(r.recognized());
+        assertEquals("Лесная 43А", r.plot); assertEquals("789", r.value); assertTrue(r.recognized());
     }
     @Test public void t15_greetingAndName() {
         SmsParser.Result r = p("Здравствуйте! Лесная 24, показания счётчика воды 3456. Иванова");
@@ -85,7 +85,7 @@ public class SmsParserTest {
     }
     @Test public void t20_ambiguousNumbers() {
         SmsParser.Result r = p("Лесная 9 было 100 стало 120");
-        assertEquals("Лесная 9", r.plot); assertFalse(r.recognized());
+        assertEquals("Лесная 9", r.plot); assertEquals("120", r.value); assertTrue(r.recognized());
     }
     @Test public void t21_noReading() {
         SmsParser.Result r = p("Лесная 9 добрый день");
@@ -120,5 +120,49 @@ public class SmsParserTest {
     @Test public void t28_phoneKey() {
         assertEquals("9781234567", SmsParser.phoneKey("+7 (978) 123-45-67"));
         assertEquals("9781234567", SmsParser.phoneKey("89781234567"));
+    }
+
+    // ---- Реальные SMS жителей со скриншота Ника ----
+    @Test public void real01_lesnayaCommaNoConsumption() {
+        SmsParser.Result r = p("Добрый вечер, Лесная, 23, потребления воды не было");
+        assertEquals("Лесная 23", r.plot); assertEquals("0", r.value); assertTrue(r.recognized());
+    }
+    @Test public void real01b_noConsumptionVariants() {
+        for (String s : new String[]{"Морская 5 расхода не было", "Морская 5 без потребления", "Морская 5 расход 0", "Морская 5 не пользовались"}) {
+            SmsParser.Result r = p(s);
+            assertEquals(s, "Морская 5", r.plot); assertEquals(s, "0", r.value); assertTrue(s, r.recognized());
+        }
+    }
+    @Test public void real02_ulMorskayaCommaDot() {
+        SmsParser.Result r = p("Гончарова ул.Морская, 16.Показание воды за ноябрь 123");
+        assertEquals("Морская 16", r.plot); assertEquals("123", r.value); assertTrue(r.recognized());
+    }
+    @Test public void real03_dorozhnayaAndDate() {
+        SmsParser.Result r = p("Показания водомера на 3.12.2026 г. ул. Дорожная, 5 120");
+        assertEquals("Дорожная 5", r.plot); assertEquals("120", r.value); assertTrue(r.recognized());
+    }
+    @Test public void real03b_genericStreet() {
+        SmsParser.Result r = p("Показания ул. Садовая, 8: 77");
+        assertEquals("Садовая 8", r.plot); assertEquals("77", r.value); assertTrue(r.recognized());
+    }
+    @Test public void real04_noAddress() {
+        SmsParser.Result r = p("Здравствуйте показания воды 86");
+        assertEquals("", r.plot); assertEquals("86", r.value); assertEquals(SmsParser.STATUS_CHECK, r.status);
+    }
+    @Test public void real05_leadingZeros() {
+        SmsParser.Result r = p("Морская 37 показание водомерка 00061");
+        assertEquals("Морская 37", r.plot); assertEquals("61", r.value); assertTrue(r.recognized());
+    }
+    @Test public void real06_prevAndCurrent() {
+        SmsParser.Result r = p("Лесная 59.вода за ноябрь.пред.241 тек.249");
+        assertEquals("Лесная 59", r.plot); assertEquals("249", r.value); assertTrue(r.recognized());
+    }
+    @Test public void real07_letterOZeroAndOld() {
+        SmsParser.Result r = p("Шубин в. А Лесная 4а вода за ноябрь оо730 старые д 700");
+        assertEquals("Лесная 4А", r.plot); assertEquals("730", r.value); assertTrue(r.recognized());
+    }
+    @Test public void real07b_oldBeforeCurrent() {
+        SmsParser.Result r = p("Морская 10 старые 100 новые 120");
+        assertEquals("120", r.value);
     }
 }
