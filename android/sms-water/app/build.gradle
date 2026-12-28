@@ -1,13 +1,21 @@
 plugins { id 'com.android.application' }
+
+def localProps = new Properties()
+def lpFile = rootProject.file('local.properties')
+if (lpFile.exists()) { lpFile.withInputStream { localProps.load(it) } }
+def apiKey = localProps.getProperty('trud1.apiKey', '')
+
 android {
     namespace 'ru.trud1.smswater'
     compileSdk 34
+    buildFeatures { buildConfig true }
     defaultConfig {
         applicationId 'ru.trud1.smswater'
         minSdk 24
         targetSdk 34
-        versionCode 1
-        versionName '1.0'
+        versionCode 2
+        versionName '1.1'
+        buildConfigField 'String', 'DEFAULT_API_KEY', '"' + apiKey.replace('\\', '\\\\').replace('"', '\\"') + '"'
     }
     signingConfigs {
         release {

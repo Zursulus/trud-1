@@ -43,7 +43,7 @@ public class SettingsActivity extends Activity {
         background = sw(root, "Фоновый приём SMS", Prefs.background(this));
 
         TextView note = new TextView(this);
-        note.setText("Пока на trud-1.ru не включён приём SMS, отправка будет показывать ошибку 404 — это нормально. Показания остаются в телефоне, их можно выгрузить кнопкой «Экспорт CSV».");
+        note.setText("Показания отправляются в тестовую таблицу на trud-1.ru. Ключ доступа уже вписан; меняйте его, только если ключ на сервере поменяли. Если оставить поле ключа пустым, будет использован встроенный ключ.");
         note.setPadding(0, dp(12), 0, dp(12));
         root.addView(note);
 

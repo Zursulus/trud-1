@@ -67,6 +67,7 @@ public final class Uploader {
             conn.setRequestProperty("Accept", "application/json");
             String token = Prefs.token(c).trim();
             if (!token.isEmpty()) conn.setRequestProperty("Authorization", "Bearer " + token);
+            if (!token.isEmpty()) conn.setRequestProperty("X-Api-Key", token);
             try (OutputStream os = conn.getOutputStream()) { os.write(data); }
             int code = conn.getResponseCode();
             String resp = read(code < 400 ? conn.getInputStream() : conn.getErrorStream());
@@ -75,7 +76,7 @@ public final class Uploader {
                 out.ok = true; out.sent = list.size();
                 out.message = "Отправлено: " + list.size();
             } else {
-                String msg = code == 404 ? "HTTP 404: на trud-1.ru ещё нет приёма SMS" : "HTTP " + code + " " + trim(resp);
+                String msg = code == 404 ? "HTTP 404: адрес приёма на сайте не найден" : "HTTP " + code + " " + trim(resp);
                 for (Reading r : list) db.setSync(r.id, Reading.SYNC_ERROR, msg);
                 out.message = msg;
             }
