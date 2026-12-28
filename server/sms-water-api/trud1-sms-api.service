@@ -1,0 +1,18 @@
+[Unit]
+Description=Trud-1 SMS water readings TEST API (isolated SQLite)
+After=network.target postgresql@17-main.service
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/trud1-sms-api.env
+ExecStart=/usr/bin/python3 /opt/trud1-sms-api/trud1-sms-api.py
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=true
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/trud1-sms-api
+
+[Install]
+WantedBy=multi-user.target
